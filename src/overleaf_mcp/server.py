@@ -9,7 +9,7 @@ Setup — set these environment variables before launching the server:
   OVERLEAF_SESSION    (required for web/compile tools)
       Value of the `overleaf_session2` browser cookie. Needed for
       list_projects, compile_project, download_pdf, download_log,
-      download_source_zip, download_source,
+      download_source_zip, download_source, review comment tools,
       and create_project. Get it from DevTools → Application → Cookies
       → https://www.overleaf.com → `overleaf_session2` → Value
       (starts with ``s%3A…``).
@@ -52,6 +52,11 @@ try:
     _HAS_COMPILE = True
 except ImportError:
     _HAS_COMPILE = False
+
+try:
+    from . import comments as _comments_mod
+except ImportError:
+    _comments_mod = None
 
 # Layout perception (page count + source→page locator via SyncTeX). Depends on
 # the same compile seam + session cookie, so it shares the _HAS_COMPILE guard.
@@ -443,6 +448,91 @@ _TOOLS: list[Tool] = [
             "required": ["project_id"],
         },
     ),
+    Tool(
+        name="get_comments",
+        description=(
+            "Read a project's review comment threads: file and line each is "
+            "anchored to, the highlighted text, resolved flag, every message "
+            "(author, timestamp, text), thread id and doc id. Resolved threads "
+            "are excluded unless include_resolved is set. File/line mapping "
+            "uses the git checkout (needs OVERLEAF_GIT_TOKEN), else they are "
+            "null. Requires OVERLEAF_SESSION env var."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "project_id": _PROJECT_ID_PROP,
+                "include_resolved": {
+                    "type": ["boolean", "string"],
+                    "description": "Also return resolved threads (default false)",
+                },
+            },
+            "required": ["project_id"],
+        },
+    ),
+    Tool(
+        name="reply_to_comment",
+        description=(
+            "Post a reply to a review comment thread as the logged-in user. "
+            "Requires OVERLEAF_SESSION env var."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "project_id": _PROJECT_ID_PROP,
+                "thread_id": {
+                    "type": "string",
+                    "description": "Comment thread id, from get_comments",
+                },
+                "content": {"type": "string", "description": "Reply text"},
+            },
+            "required": ["project_id", "thread_id", "content"],
+        },
+    ),
+    Tool(
+        name="resolve_comment",
+        description=(
+            "Mark a review comment thread as resolved. "
+            "Requires OVERLEAF_SESSION env var."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "project_id": _PROJECT_ID_PROP,
+                "thread_id": {
+                    "type": "string",
+                    "description": "Comment thread id, from get_comments",
+                },
+                "doc_id": {
+                    "type": "string",
+                    "description": "Doc id of the thread (optional; looked up if omitted)",
+                },
+            },
+            "required": ["project_id", "thread_id"],
+        },
+    ),
+    Tool(
+        name="reopen_comment",
+        description=(
+            "Reopen a resolved review comment thread. "
+            "Requires OVERLEAF_SESSION env var."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "project_id": _PROJECT_ID_PROP,
+                "thread_id": {
+                    "type": "string",
+                    "description": "Comment thread id, from get_comments",
+                },
+                "doc_id": {
+                    "type": "string",
+                    "description": "Doc id of the thread (optional; looked up if omitted)",
+                },
+            },
+            "required": ["project_id", "thread_id"],
+        },
+    ),
     # ── LAYOUT / SYNCTEX (page positions) ────────────────────────────────
     Tool(
         name="get_page_count",
@@ -597,6 +687,10 @@ _TOOL_TITLES = {
     "section_page_map": "Map Sections to PDF Pages",
     "download_source_zip": "Download Source ZIP",
     "download_source": "Download and Extract Source",
+    "get_comments": "Get Review Comments",
+    "reply_to_comment": "Reply to Review Comment",
+    "resolve_comment": "Resolve Review Comment",
+    "reopen_comment": "Reopen Review Comment",
 }
 
 _TOOL_DISCOVERY_META: dict[str, dict[str, Any]] = {
@@ -686,6 +780,26 @@ _TOOL_DISCOVERY_META: dict[str, dict[str, Any]] = {
         "intents": ["compile and download PDF", "编译并下载 PDF"],
         "aliases": ["save PDF", "下载论文"],
     },
+    "get_comments": {
+        "bundle": "review_comments",
+        "intents": ["read Overleaf review comments", "查看 Overleaf 批注"],
+        "aliases": ["comments", "reviewer comments", "批注"],
+    },
+    "reply_to_comment": {
+        "bundle": "review_comments",
+        "intents": ["reply to a review comment", "回复 Overleaf 批注"],
+        "aliases": ["answer comment", "回复批注"],
+    },
+    "resolve_comment": {
+        "bundle": "review_comments",
+        "intents": ["resolve a review comment", "解决 Overleaf 批注"],
+        "aliases": ["close comment", "解决批注"],
+    },
+    "reopen_comment": {
+        "bundle": "review_comments",
+        "intents": ["reopen a review comment", "重新打开 Overleaf 批注"],
+        "aliases": ["unresolve comment", "重新打开批注"],
+    },
     "download_log": {
         "bundle": "compile_and_debug",
         "intents": ["debug LaTeX compilation", "查看 LaTeX 编译错误"],
@@ -773,6 +887,7 @@ _TOOL_DISCOVERY_META: dict[str, dict[str, Any]] = {
 #: compile, no local file writes.
 _READ_ONLY_TOOLS = frozenset({
     "list_projects",
+    "get_comments",
     "list_files",
     "read_file",
     "verify_citations",
@@ -801,6 +916,10 @@ _WRITE_TOOLS = {
     # git pull: converges the local clone onto the remote; running it twice
     # changes nothing further, and it destroys no user-authored state.
     "sync_project":        (False, True),
+    # ── Review comments (remote project mutations) ──
+    "reply_to_comment":    (False, False),  # additive: appends a message
+    "resolve_comment":     (False, True),   # sets a flag; repeat is a no-op
+    "reopen_comment":      (False, True),   # clears the flag; repeat is a no-op
     # ── Remote compute (a compile is a real side effect) ──
     "compile_project":     (False, False),
     "download_log":        (False, False),
@@ -1012,6 +1131,10 @@ _COOKIE_ONLY_TOOLS = {
     "download_source_zip",
     "download_source",
     "create_project",
+    "get_comments",
+    "reply_to_comment",
+    "resolve_comment",
+    "reopen_comment",
 }
 
 _ALL_TOOL_NAMES = frozenset(tool.name for tool in _TOOLS)
@@ -1421,6 +1544,27 @@ async def _dispatch(name: str, args: dict[str, Any]) -> str:
             text = text[-50000:]
             return f"[… truncated to last 50000 chars]\n\n{text}"
         return text
+
+    # ── REVIEW COMMENTS ──────────────────────────────────────────────────
+
+    if name in ("get_comments", "reply_to_comment", "resolve_comment", "reopen_comment"):
+        if not _HAS_COMPILE or _comments_mod is None:
+            return "Error: compile extras required. pip install overleaf-mcp-plus[compile]"
+        pid = args["project_id"]
+        if name == "get_comments":
+            return await asyncio.to_thread(
+                _comments_mod.get_comments,
+                get_project(pid),
+                _coerce_bool(args.get("include_resolved")),
+            )
+        if name == "reply_to_comment":
+            return await asyncio.to_thread(
+                _comments_mod.reply_to_comment, pid, args["thread_id"], args["content"]
+            )
+        return await asyncio.to_thread(
+            _comments_mod.set_resolved,
+            pid, args["thread_id"], name == "resolve_comment", args.get("doc_id"),
+        )
 
     # ── LAYOUT / SYNCTEX ─────────────────────────────────────────────────
 

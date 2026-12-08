@@ -52,7 +52,7 @@ from overleaf_mcp import server as srv  # noqa: E402
 EXPECTED_READ_ONLY = {
     'list_projects', 'list_files', 'read_file', 'verify_citations',
     'get_sections', 'get_section_content', 'list_history', 'get_diff',
-    'status_summary',
+    'status_summary', 'get_comments',
 }
 
 #: name -> (destructive, idempotent) for every mutating tool.
@@ -70,6 +70,9 @@ EXPECTED_WRITE = {
     'get_page_count':      (False, False),
     'locate_in_pdf':       (False, False),
     'section_page_map':    (False, False),
+    'reply_to_comment':    (False, False),
+    'resolve_comment':     (False, True),
+    'reopen_comment':      (False, True),
     'download_pdf':        (True,  True),
     'download_source_zip': (True,  True),
     'download_source':     (True,  True),

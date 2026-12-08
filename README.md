@@ -2,7 +2,7 @@
 
 The most comprehensive [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for [Overleaf](https://www.overleaf.com).
 
-**25 tools** covering full CRUD, LaTeX structure analysis, citation verification, git history & diff, PDF compilation, SyncTeX layout inspection, and source export — all from your AI assistant.
+**29 tools** covering full CRUD, LaTeX structure analysis, citation verification, git history & diff, PDF compilation, SyncTeX layout inspection, and source export — all from your AI assistant.
 
 **Simple setup** — supply `OVERLEAF_SESSION` for web/compile tools and/or
 `OVERLEAF_GIT_TOKEN` for Git-backed read/write tools when registering the MCP
@@ -55,7 +55,7 @@ AI:  [compile_project + download_pdf] PDF saved to ~/Desktop/thesis.pdf ✓
 | Thread-safe locking | ✅ | ❌ | ✅ (Redis) | ❌ | ❌ | ❌ |
 | Docker support | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
 | Free Overleaf tier | ✅† | ❌ | ❌ | ✅ | ❌ | ❌ |
-| **Total tools** | **25** | 12 | 9 | 6 | 8 | 6 |
+| **Total tools** | **29** | 12 | 9 | 6 | 8 | 6 |
 
 \* Full file rewrite only, not surgical old→new replacement.
 † Compile/download tools work on the free tier via session cookie; Git-based tools require Git integration.
@@ -64,7 +64,7 @@ AI:  [compile_project + download_pdf] PDF saved to ~/Desktop/thesis.pdf ✓
 
 ## ✨ Key Advantages
 
-- **25 tools** — the most of any Overleaf MCP server
+- **29 tools** — the most of any Overleaf MCP server
 - **Zero config** — just two env vars, no config files, no per-project setup
 - **Dual auth** — Git tokens for read/write + session cookies for compile/download
 - **Surgical edits** — `edit_file` does exact search-and-replace (like `sed`), not full rewrites
@@ -170,7 +170,7 @@ at install time — no shell setup needed.
 
 | Credential | What you can do | When you need it |
 |---|---|---|
-| **Session cookie** (`overleaf_session2`) | `list_projects`, compile, download PDF, download log, create project | Works on the free tier. Expires ~30 days — refresh when tools start failing with auth errors. |
+| **Session cookie** (`overleaf_session2`) | `list_projects`, compile, download PDF, download log, create project, review comments | Works on the free tier. Expires ~30 days — refresh when tools start failing with auth errors. |
 | **Git token** (`olp_...`) | Read/write/edit files, commit history, diffs | Optional. Only if you want to edit files. Requires a paid plan. |
 
 You can start with just the cookie and add the git token later.
@@ -255,6 +255,17 @@ You can start with just the cookie and add the git token later.
 | Tool | Description |
 |---|---|
 | `delete_file` | Delete a file, commit & push |
+
+### Review comments
+
+| Tool | Description |
+|---|---|
+| `get_comments` | Read review comment threads in full: file/line, highlighted text, resolved flag, every message (requires session cookie; file/line mapping also uses the git token) |
+| `reply_to_comment` | Reply to a comment thread as the logged-in user |
+| `resolve_comment` | Mark a comment thread resolved |
+| `reopen_comment` | Reopen a resolved comment thread |
+
+The read side is ported from [mjyoo2/OverleafMCP#11](https://github.com/mjyoo2/OverleafMCP/pull/11) by jQrgen (MIT).
 
 ### Compile & PDF
 
