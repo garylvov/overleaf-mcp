@@ -267,6 +267,29 @@ You can start with just the cookie and add the git token later.
 
 The read side is ported from [mjyoo2/OverleafMCP#11](https://github.com/mjyoo2/OverleafMCP/pull/11) by jQrgen (MIT).
 
+#### Why the git token is not enough
+
+The git token only authenticates to Overleaf's Git bridge (`git.overleaf.com`), and the Git bridge only carries the project's files. Review comments are not files: Overleaf stores the threads and messages in its web app database, and keeps each comment's anchor (highlighted text and offset) as separate range metadata. A `git clone` of a project with comments contains no trace of them. Overleaf also has no public, token-based API for comments.
+
+So these tools call the web app endpoints the editor's review panel uses, authenticated with the browser session cookie (`OVERLEAF_SESSION`):
+
+| Endpoint | Used by |
+|---|---|
+| `GET /project/:id/threads` | `get_comments` (threads and messages) |
+| `GET /project/:id/ranges` | `get_comments` (anchors); doc id lookup for resolve/reopen |
+| `POST /project/:id/thread/:thread_id/messages` | `reply_to_comment` |
+| `POST /project/:id/doc/:doc_id/thread/:thread_id/resolve` | `resolve_comment` |
+| `POST /project/:id/doc/:doc_id/thread/:thread_id/reopen` | `reopen_comment` |
+
+The write calls also send the CSRF token from the project page, as the editor does. The git token is still useful: `get_comments` matches each anchor against the git checkout to report its file and line. Without the git token it still returns every thread, with `file` and `line` set to null.
+
+Caveats:
+
+- These are internal endpoints of the Overleaf web app, not a published API, and may change without notice.
+- The session cookie grants access to the whole Overleaf account, not one project. Keep it in a file readable only by you, and log out of that browser session to revoke it.
+- Replies are posted as the account that owns the cookie.
+- The same limit applies to compile and PDF download: compiles run on Overleaf's servers and can only be started through the web app, so those tools also need the cookie.
+
 ### Compile & PDF
 
 | Tool | Description |
